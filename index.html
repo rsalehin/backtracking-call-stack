@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Backtracking Call Stack Visualizer</title>
+    <title>Manual Backtracking Call Stack Visualizer</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -30,6 +30,16 @@
         #controls label, #controls input, #controls button {
             margin: 5px;
             font-size: 16px;
+        }
+        #navigation-buttons {
+            text-align: center;
+            margin-top: 10px;
+        }
+        #navigation-buttons button {
+            font-size: 18px;
+            padding: 10px 20px;
+            cursor: pointer;
+            margin: 0 5px;
         }
         #visualization-container {
             display: flex;
@@ -65,25 +75,11 @@
             text-align: left;
             border-radius: 5px;
             box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-            transition: all 0.5s ease-in-out;
-            animation: push-in 0.5s forwards;
-            position: relative;
+            transition: transform 0.3s ease-in-out, opacity 0.3s ease-in-out;
         }
-        @keyframes push-in {
-            from { transform: translateY(100%); opacity: 0; }
-            to { transform: translateY(0); opacity: 1; }
-        }
-        .pop-out {
-            animation: pop-out 0.5s forwards;
-        }
-        @keyframes pop-out {
-            from { transform: translateY(0); opacity: 1; }
-            to { transform: translateY(100%); opacity: 0; }
-        }
-        .status {
-            text-align: center;
-            font-weight: bold;
-            margin-top: 10px;
+        .stack-item.removed {
+            opacity: 0;
+            transform: translateY(100px);
         }
         .results-container {
             flex: 1;
@@ -117,8 +113,8 @@
 <body>
 
 <div class="container">
-    <h1>Backtracking Call Stack Visualizer</h1>
-    <p>This tool helps you visualize the **call stack** and **backtracking** process for the Combination Sum problem. The stack grows as the algorithm makes recursive calls and shrinks as it backtracks.</p>
+    <h1>Manual Backtracking Call Stack Visualizer</h1>
+    <p>This version gives you full control. First, click "Run Backtracking" to generate all the steps. Then, use the "Next" and "Previous" buttons to step through the entire process at your own pace. 🚀</p>
 
     <div id="controls">
         <label for="candidates-input">Candidates (comma-separated):</label>
@@ -126,7 +122,13 @@
         <label for="target-input">Target:</label>
         <input type="number" id="target-input" value="8">
         <button id="run-button">Run Backtracking</button>
-        <button id="stop-button" disabled>Stop</button>
+    </div>
+
+    <div id="navigation-buttons">
+        <button id="prev-button" disabled>Previous</button>
+        <button id="next-button" disabled>Next</button>
+        <br>
+        <small>Step <span id="current-step">0</span> of <span id="total-steps">0</span></small>
     </div>
 
     <hr>
@@ -149,173 +151,217 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const runButton = document.getElementById('run-button');
-    const stopButton = document.getElementById('stop-button');
+    const prevButton = document.getElementById('prev-button');
+    const nextButton = document.getElementById('next-button');
     const candidatesInput = document.getElementById('candidates-input');
     const targetInput = document.getElementById('target-input');
     const stackContainer = document.getElementById('stack-container');
     const resultsList = document.getElementById('results-list');
     const resultsCount = document.getElementById('results-count');
+    const currentStepSpan = document.getElementById('current-step');
+    const totalStepsSpan = document.getElementById('total-steps');
     const codeDisplay = document.getElementById('code-display');
 
-    let isRunning = false;
-    let stopExecution = false;
-    let callStack = [];
-    let results = [];
-    let animationSpeed = 500; // milliseconds
+    let history = [];
+    let currentIndex = 0;
+    let finalResults = [];
 
-    // The core backtracking logic
-    function combinationSum(candidates, target) {
-        results = [];
+    function combinationSumAndRecord(candidates, target) {
+        history = [];
+        finalResults = [];
         backtrack(target, [], 0, candidates);
-        return results;
     }
 
-    async function backtrack(remaining, currentCombo, startIndex, candidates) {
-        if (stopExecution) return;
+    function backtrack(remaining, currentCombo, startIndex, candidates) {
+        // Record the function call state
+        history.push({ 
+            type: 'call', 
+            remaining, 
+            currentCombo: [...currentCombo], 
+            startIndex,
+            isSolution: remaining === 0
+        });
 
-        // Push current state to the visual stack
-        callStack.push({ remaining, currentCombo: [...currentCombo], startIndex });
-        updateUI();
-        await new Promise(r => setTimeout(r, animationSpeed));
-
-        // Base case: We found a solution
+        // Base case 1: We found a solution!
         if (remaining === 0) {
-            results.push([...currentCombo]);
-            updateResultsUI();
-            
-            // Pop from the visual stack
-            callStack.pop();
-            updateUI();
-            await new Promise(r => setTimeout(r, animationSpeed));
+            finalResults.push([...currentCombo]);
             return;
         }
 
-        // Base case: We've gone past the target
+        // Base case 2: We went past the target.
         if (remaining < 0) {
-            // Pop from the visual stack
-            callStack.pop();
-            updateUI();
-            await new Promise(r => setTimeout(r, animationSpeed));
+            // Record the "return" or "pop" state for dead end
+            history.push({ type: 'return', currentCombo: [...currentCombo].slice(0, -1) });
             return;
         }
 
-        // Recursive step
+        // The core loop
         for (let i = startIndex; i < candidates.length; i++) {
-            if (stopExecution) return;
             currentCombo.push(candidates[i]);
-            await backtrack(remaining - candidates[i], currentCombo, i, candidates);
-            currentCombo.pop(); // The "backtrack" step
+            backtrack(remaining - candidates[i], currentCombo, i, candidates);
+            currentCombo.pop();
+            // Record the "return" or "pop" state for backtracking
+            if (i < candidates.length - 1) { // Avoid double-popping at the end of a branch
+                history.push({ type: 'return', currentCombo: [...currentCombo] });
+            }
         }
         
-        // Final pop for this level of recursion
-        if (callStack.length > 0) {
-            callStack.pop();
-            updateUI();
-            await new Promise(r => setTimeout(r, animationSpeed));
+        // Handle the final pop for a branch
+        if (remaining > 0) {
+            history.push({ type: 'return', currentCombo: [...currentCombo] });
         }
     }
 
     function updateUI() {
+        if (history.length === 0) return;
+
+        const currentState = history[currentIndex];
+        const stackItems = [];
+
+        if (currentState.type === 'call') {
+            const currentStack = [...currentState.currentCombo];
+            if (currentState.isSolution) {
+                // For a solution, show the full combo
+                // The history only stores the combo *before* the push
+            } else {
+                // Build the stack visualization up to this point
+                let currentRemaining = history[0].remaining;
+                let currentCombo = [];
+                for (let i = 0; i <= currentIndex; i++) {
+                    const step = history[i];
+                    if (step.type === 'call') {
+                        currentCombo = [...step.currentCombo];
+                        currentRemaining = step.remaining;
+                        stackItems.push({ remaining: currentRemaining, currentCombo });
+                    }
+                }
+            }
+        } else {
+            // For a return, the stack is one item smaller
+            let tempStack = [];
+            let comboFromHistory = [];
+            for (let i = 0; i <= currentIndex; i++) {
+                const step = history[i];
+                if (step.type === 'call') {
+                    comboFromHistory = [...step.currentCombo];
+                    tempStack.push({ remaining: step.remaining, currentCombo: comboFromHistory });
+                } else {
+                    tempStack.pop();
+                }
+            }
+            stackItems.push(...tempStack);
+        }
+
         stackContainer.innerHTML = '';
-        callStack.forEach((item, index) => {
+        stackItems.forEach(item => {
             const stackItem = document.createElement('div');
             stackItem.classList.add('stack-item');
             stackItem.innerHTML = `
                 **Remaining:** ${item.remaining}<br>
-                **Combo:** [${item.currentCombo}]<br>
-                **Start Index:** ${item.startIndex}
+                **Combo:** [${item.currentCombo}]
             `;
             stackContainer.appendChild(stackItem);
         });
-    }
-
-    function updateResultsUI() {
-        resultsList.innerHTML = '';
-        results.forEach(combo => {
-            const li = document.createElement('li');
-            li.textContent = `[${combo}]`;
-            resultsList.appendChild(li);
-        });
-        resultsCount.textContent = results.length;
-    }
-
-    async function runVisualization() {
-        if (isRunning) return;
-        isRunning = true;
-        stopExecution = false;
-        runButton.disabled = true;
-        stopButton.disabled = false;
         
-        // Reset UI
-        callStack = [];
-        results = [];
-        updateUI();
-        updateResultsUI();
+        // Update navigation UI
+        currentStepSpan.textContent = currentIndex;
+        totalStepsSpan.textContent = history.length - 1;
+        prevButton.disabled = currentIndex === 0;
+        nextButton.disabled = currentIndex === history.length - 1;
 
+        // Update results
+        if (currentState.isSolution) {
+            resultsList.innerHTML = `<li>[${currentState.currentCombo}]</li>`;
+            resultsCount.textContent = 1;
+        } else {
+            resultsList.innerHTML = '';
+            resultsCount.textContent = 0;
+        }
+
+    }
+
+    function nextState() {
+        if (currentIndex < history.length - 1) {
+            currentIndex++;
+            updateUI();
+        }
+    }
+
+    function previousState() {
+        if (currentIndex > 0) {
+            currentIndex--;
+            updateUI();
+        }
+    }
+
+    function runVisualization() {
         const candidatesStr = candidatesInput.value.split(',').map(s => s.trim());
         const candidates = candidatesStr.map(Number).filter(n => !isNaN(n));
         const target = parseInt(targetInput.value, 10);
 
         if (!candidates.length || isNaN(target)) {
             alert("Please enter valid candidates and target.");
-            isRunning = false;
-            runButton.disabled = false;
-            stopButton.disabled = true;
             return;
         }
 
-        await backtrack(target, [], 0, candidates);
+        combinationSumAndRecord(candidates, target);
+        currentIndex = 0;
+        updateUI();
 
-        isRunning = false;
-        runButton.disabled = false;
-        stopButton.disabled = true;
-    }
-
-    function stopVisualization() {
-        stopExecution = true;
-        runButton.disabled = false;
-        stopButton.disabled = true;
-        isRunning = false;
+        prevButton.disabled = false;
+        nextButton.disabled = false;
+        runButton.textContent = "Run Again";
     }
 
     runButton.addEventListener('click', runVisualization);
-    stopButton.addEventListener('click', stopVisualization);
+    prevButton.addEventListener('click', previousState);
+    nextButton.addEventListener('click', nextState);
+
+    // Initial setup
+    runVisualization();
 
     // Display the code
     codeDisplay.textContent = `
-// The core backtracking logic
-function combinationSum(candidates, target) {
-    const results = [];
-    backtrack(target, [], 0, candidates, results);
-    return results;
+// The core backtracking logic, modified to record state
+function combinationSumAndRecord(candidates, target) {
+    const history = []; // Global history array to store states
+    const results = []; // To store final results
+    
+    function backtrack(remaining, currentCombo, startIndex, candidates) {
+        // Record the function call state
+        history.push({ 
+            type: 'call', 
+            remaining, 
+            currentCombo: [...currentCombo], 
+            startIndex,
+            isSolution: remaining === 0
+        });
+
+        // Base case 1: We found a solution!
+        if (remaining === 0) {
+            results.push([...currentCombo]);
+            return;
+        }
+
+        // Base case 2: We went past the target.
+        if (remaining < 0) {
+            history.push({ type: 'return', currentCombo: [...currentCombo].slice(0, -1) });
+            return;
+        }
+
+        // The core loop
+        for (let i = startIndex; i < candidates.length; i++) {
+            currentCombo.push(candidates[i]);
+            backtrack(remaining - candidates[i], currentCombo, i, candidates);
+            currentCombo.pop();
+        }
+    }
+
+    backtrack(target, [], 0, candidates);
+    return { history, results };
 }
 
-// The recursive helper function
-function backtrack(remaining, currentCombo, startIndex, candidates, results) {
-    // Base Case 1: We found a solution!
-    if (remaining === 0) {
-        results.push([...currentCombo]);
-        return;
-    }
-
-    // Base Case 2: We went past the target.
-    if (remaining < 0) {
-        return;
-    }
-
-    // The core loop
-    for (let i = startIndex; i < candidates.length; i++) {
-        // Choose: add the current candidate
-        currentCombo.push(candidates[i]);
-        
-        // Explore: make a recursive call with the new state
-        // Notice we pass 'i' to allow for reuse of the same number
-        backtrack(remaining - candidates[i], currentCombo, i, candidates, results);
-
-        // Undo (Backtrack): remove the last element to try the next path
-        currentCombo.pop();
-    }
-}
+// UI functions for navigation will then read from this history array.
 `;
 });
 </script>
